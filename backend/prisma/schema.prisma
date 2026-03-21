@@ -1,0 +1,349 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      Role     @default(MANAGER_SALES)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum Role {
+  ADMIN
+  MANAGER_PRODUCTION
+  WAREHOUSE_KEEPER
+  MANAGER_SALES
+  ACCOUNTANT
+  DIRECTOR
+}
+
+model Material {
+  id        String   @id @default(cuid())
+  name      String
+  code      String   @unique
+  unit      String
+  category  String
+  minStock  Float    @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  batches   MaterialBatch[]
+  recipeItems RecipeItem[]
+}
+
+model Product {
+  id        String   @id @default(cuid())
+  name      String
+  code      String   @unique
+  unit      String
+  category  String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  recipes   Recipe[]
+  productionOrders ProductionOrder[]
+  productBatches   ProductBatch[]
+  orderItems       OrderItem[]
+}
+
+model Warehouse {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  batches   MaterialBatch[]
+}
+
+model MaterialBatch {
+  id             String      @id @default(cuid())
+  material       Material    @relation(fields: [materialId], references: [id])
+  materialId     String
+  warehouse      Warehouse   @relation(fields: [warehouseId], references: [id])
+  warehouseId    String
+  batchNumber    String
+  quantity       Float
+  reserved       Float       @default(0)
+  unitPrice      Float
+  productionDate DateTime?
+  expiryDate     DateTime?
+  supplierBatch  String?
+  status         BatchStatus @default(AVAILABLE)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  @@index([materialId, status])
+}
+
+enum BatchStatus {
+  AVAILABLE
+  RESERVED
+  CONSUMED
+  EXPIRED
+  WRITTEN_OFF
+}
+
+model StockMovement {
+  id           String       @id @default(cuid())
+  type         MovementType
+  materialId   String?
+  productId    String?
+  batchId      String?
+  quantity     Float
+  reason       String?
+  orderId      String?
+  productionId String?
+  createdAt    DateTime     @default(now())
+  createdBy    String?
+}
+
+enum MovementType {
+  INCOME
+  EXPENSE_PRODUCTION
+  EXPENSE_WRITE_OFF
+  EXPENSE_SALE
+  TRANSFER
+  INVENTORY
+}
+
+model Recipe {
+  id        String       @id @default(cuid())
+  name      String
+  product   Product      @relation(fields: [productId], references: [id])
+  productId String
+  yield     Float
+  yieldUnit String
+  version   Int          @default(1)
+  isActive  Boolean      @default(true)
+  items     RecipeItem[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  productionOrders ProductionOrder[]
+}
+
+model RecipeItem {
+  id         String   @id @default(cuid())
+  recipe     Recipe   @relation(fields: [recipeId], references: [id])
+  recipeId   String
+  material   Material @relation(fields: [materialId], references: [id])
+  materialId String
+  quantity   Float
+  tolerance  Float    @default(2)
+  unit       String
+}
+
+model ProductionOrder {
+  id           String           @id @default(cuid())
+  number       String           @unique
+  product      Product          @relation(fields: [productId], references: [id])
+  productId    String
+  recipe       Recipe           @relation(fields: [recipeId], references: [id])
+  recipeId     String
+  plannedQty   Float
+  actualQty    Float?
+  status       ProductionStatus @default(PLANNED)
+  plannedStart DateTime
+  plannedEnd   DateTime
+  actualStart  DateTime?
+  actualEnd    DateTime?
+  warehouseId  String
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  createdBy    String?
+  productBatches ProductBatch[]
+}
+
+enum ProductionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model ProductBatch {
+  id                String             @id @default(cuid())
+  batchNumber       String             @unique
+  product           Product            @relation(fields: [productId], references: [id])
+  productId         String
+  productionOrder   ProductionOrder    @relation(fields: [productionOrderId], references: [id])
+  productionOrderId String
+  quantity          Float
+  reserved          Float              @default(0)
+  costPerUnit       Float
+  totalCost         Float
+  warehouseId       String
+  status            ProductBatchStatus @default(IN_STOCK)
+  producedAt        DateTime           @default(now())
+  createdAt         DateTime           @default(now())
+}
+
+enum ProductBatchStatus {
+  IN_STOCK
+  RESERVED
+  SOLD
+  RETURNED
+}
+
+model Client {
+  id        String         @id @default(cuid())
+  name      String
+  bin       String?
+  category  ClientCategory @default(RETAIL)
+  address   String?
+  phone     String?
+  email     String?
+  website   String?
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  contacts  ClientContact[]
+  deals     Deal[]
+  orders    Order[]
+}
+
+enum ClientCategory {
+  RETAIL
+  WHOLESALE
+  DEVELOPER
+  GOVERNMENT
+  PARTNER
+}
+
+model ClientContact {
+  id        String  @id @default(cuid())
+  client    Client  @relation(fields: [clientId], references: [id])
+  clientId  String
+  firstName String
+  lastName  String
+  position  String?
+  phone     String?
+  email     String?
+  isPrimary Boolean @default(false)
+}
+
+model Deal {
+  id            String        @id @default(cuid())
+  title         String
+  client        Client        @relation(fields: [clientId], references: [id])
+  clientId      String
+  amount        Float?
+  stage         DealStage     @default(LEAD)
+  probability   Int           @default(50)
+  source        String?
+  managerId     String?
+  notes         String?
+  expectedClose DateTime?
+  closedAt      DateTime?
+  isWon         Boolean?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  interactions  Interaction[]
+  orders        Order[]
+}
+
+enum DealStage {
+  LEAD
+  CONTACT
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+model Interaction {
+  id          String          @id @default(cuid())
+  deal        Deal            @relation(fields: [dealId], references: [id])
+  dealId      String
+  type        InteractionType
+  description String
+  managerId   String?
+  createdAt   DateTime        @default(now())
+}
+
+enum InteractionType {
+  CALL
+  MEETING
+  EMAIL
+  NOTE
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  number      String      @unique
+  client      Client      @relation(fields: [clientId], references: [id])
+  clientId    String
+  deal        Deal?       @relation(fields: [dealId], references: [id])
+  dealId      String?
+  totalAmount Float       @default(0)
+  status      OrderStatus @default(DRAFT)
+  notes       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  createdBy   String?
+  items       OrderItem[]
+  shipments   Shipment[]
+}
+
+enum OrderStatus {
+  DRAFT
+  CONFIRMED
+  IN_PRODUCTION
+  READY
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  order     Order   @relation(fields: [orderId], references: [id])
+  orderId   String
+  product   Product @relation(fields: [productId], references: [id])
+  productId String
+  quantity  Float
+  price     Float
+  total     Float
+}
+
+model Shipment {
+  id           String         @id @default(cuid())
+  order        Order          @relation(fields: [orderId], references: [id])
+  orderId      String
+  shipDate     DateTime?
+  deliveryDate DateTime?
+  transport    String?
+  driver       String?
+  status       ShipmentStatus @default(AT_WAREHOUSE)
+  notes        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+enum ShipmentStatus {
+  AT_WAREHOUSE
+  IN_TRANSIT
+  DELIVERED
+  RETURNED
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  @@index([userId, isRead])
+}
